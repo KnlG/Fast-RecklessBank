@@ -1,0 +1,115 @@
+import { useState, useEffect } from "react";
+import { Plus, RefreshCw } from "lucide-react";
+import { request } from "./api.js";
+import { CREATE, HISTORY } from "./accounts.js";
+import Actions from "./components/Actions.jsx";
+import AccountList from "./components/AccountList.jsx";
+import AccountDialog from "./components/AccountDialog.jsx";
+
+export default function App() {
+  const [accounts, setAccounts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [panel, setPanel] = useState(null);
+  const [notice, setNotice] = useState("");
+
+  async function refresh() {
+    setLoading(true);
+    setError("");
+    try {
+      setAccounts(
+        (await request()).sort(
+          (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+        ),
+      );
+    } catch {
+      setError(
+        "Couldn’t refresh accounts. Check the bank service and try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  useEffect(() => {
+    if (notice) {
+      const timer = setTimeout(() => setNotice(""), 3200);
+      return () => clearTimeout(timer);
+    }
+  }, [notice]);
+
+  function open(mode, initial = accounts[0]?.id) {
+    setPanel({ mode, initial });
+  }
+
+  function done(message) {
+    setNotice(message);
+    setPanel(null);
+    setQuery("");
+    refresh();
+  }
+
+  return (
+    <>
+      <header>
+        <div className="wrap line">
+          <div className="brand">
+            <svg width="39" height="34" viewBox="0 0 39 34" fill="#087657">
+              <path d="M11 3h27l-3 7H8zm-5 11h22l-3 7H3zm-4 11h12l-3 7H0z" />
+            </svg>
+            Fast &amp; Reckless Bank
+          </div>
+        </div>
+      </header>
+      <main className="wrap">
+        <div className="line heading">
+          <h1>Overview</h1>
+          <button
+            className="border"
+            aria-label="Refresh accounts"
+            disabled={loading}
+            onClick={refresh}
+          >
+            <RefreshCw />
+          </button>
+          <button
+            className="primary"
+            disabled={loading || !!error}
+            onClick={() => open(CREATE)}
+          >
+            <Plus />
+            New account
+          </button>
+        </div>
+        {error && <p role="alert">{error}</p>}
+        <section className="hero">
+          <Actions open={open} count={loading || error ? 0 : accounts.length} />
+        </section>
+        <AccountList
+          accounts={accounts}
+          loading={loading}
+          error={error}
+          query={query}
+          setQuery={setQuery}
+          onSelect={(id) => open(HISTORY, id)}
+        />
+      </main>
+      {panel && (
+        <AccountDialog
+          key={panel.mode}
+          {...panel}
+          accounts={accounts}
+          open={open}
+          close={() => setPanel(null)}
+          done={done}
+        />
+      )}
+      {notice && <div role="status">{notice}</div>}
+    </>
+  );
+}
