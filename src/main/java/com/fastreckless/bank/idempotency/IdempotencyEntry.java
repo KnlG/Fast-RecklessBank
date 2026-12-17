@@ -9,7 +9,7 @@ final class IdempotencyEntry {
     private final CompletableFuture<Object> result =
             new CompletableFuture<>();
 
-    private volatile long completedAtNanos;
+    private long completedAtNanos;
 
     IdempotencyEntry(RequestFingerprint fingerprint) {
         this.fingerprint = fingerprint;

@@ -1,5 +1,6 @@
 package com.fastreckless.bank.idempotency;
 
+import com.fastreckless.bank.exception.IdempotencyCapacityException;
 import com.fastreckless.bank.exception.IdempotencyConflictException;
 import com.fastreckless.bank.exception.InsufficientFundsException;
 import com.fastreckless.bank.model.Account;
@@ -9,6 +10,7 @@ import com.fastreckless.bank.service.AccountService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -24,7 +26,43 @@ class IdempotencyServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new IdempotencyService();
+        service = new IdempotencyService(Duration.ofHours(1), 100);
+    }
+
+    @Test
+    void shouldEvictOldestCompletedEntryWhenCapacityIsReached() {
+        service = new IdempotencyService(Duration.ofHours(1), 2);
+
+        var request = RequestFingerprint.deposit(UUID.randomUUID(), 100);
+
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+
+        AtomicInteger executions = new AtomicInteger();
+
+        assertEquals(1, service.execute(
+                first, request, Integer.class, executions::incrementAndGet));
+
+        assertEquals(2, service.execute(
+                second, request, Integer.class, executions::incrementAndGet));
+
+        assertEquals(3, service.execute(
+                third, request, Integer.class, executions::incrementAndGet));
+
+        // Second entry is still retained.
+        assertEquals(2, service.execute(
+                second, request, Integer.class, executions::incrementAndGet));
+
+        // First entry was evicted.
+        assertEquals(4, service.execute(
+                first, request, Integer.class, executions::incrementAndGet));
+    }
+
+    @Test
+    void shouldRejectNonPositiveLimits() {
+        assertThrows(IllegalArgumentException.class, () -> new IdempotencyService(Duration.ZERO, 1));
+        assertThrows(IllegalArgumentException.class, () -> new IdempotencyService(Duration.ofHours(1), 0));
     }
 
     @Test

@@ -1,6 +1,6 @@
 # Bank
 
-A local banking demo with a Spring Boot REST API and a React frontend. Create accounts, deposit and withdraw funds, transfer money between accounts, and review each account's last 50 outgoing transfers.
+A local banking demo with a Spring Boot REST API and a React frontend with strict TypeScript. Create accounts, deposit and withdraw funds, transfer money between accounts, and review each account's last 50 outgoing transfers.
 
 **Restarting the backend clears all accounts, balances, and transfer history.** The app stores data in memory and requires no database.
 
@@ -42,7 +42,8 @@ All paths below are relative to `http://localhost:8080/api/accounts`. Replace `{
 
 - Account names must be nonblank, at most 120 characters, and unique ignoring case and surrounding whitespace.
 - Amounts and balances are strings in cents. Enter `12.50` in the UI or send `"1250"` through the API. Amounts must be positive whole cents without leading zeros. The maximum amount or balance is `9223372036854775807` cents.
-- Every POST requires `Content-Type: application/json` and an `Idempotency-Key` header containing a UUID. Generate a fresh key for each new operation.
+- Every POST requires `Content-Type: application/json` and an `Idempotency-Key` header containing a UUID. Generate a fresh key for each new operation. Reuse that key only when retrying the same request.
+- If you omit the key, the API returns HTTP 400 before processing the operation. The error code is `MISSING_REQUIRED_HEADER` and the message is `Provide a UUID in the Idempotency-Key header.`
 
 ### Create an account and list accounts
 
@@ -89,7 +90,15 @@ If a connection drops before you receive a response, repeat only the affected re
 
 Concurrent duplicates wait for the first operation to finish. The server replays its original result, including any failure during execution. For example, if a withdrawal fails for insufficient funds, depositing money and retrying with the old key still returns that failure. Use a new key for a new withdrawal. To see the current balance after a replay, fetch the account again.
 
-The UI stops retries one hour after creating the request. The backend removes completed entries during periodic cleanup once they are at least one hour old. After that window or a backend restart, check the account before resubmitting because the operation could run again.
+The UI stops retries one hour after creating the request. The backend removes completed entries during periodic cleanup once they reach the configured retention time. After removal or a backend restart, the operation could run again. Shortening retention below one hour can allow duplicate writes during the UI retry window.
+
+Configure the backend in [application.properties](src/main/resources/application.properties) and restart it to apply changes. Use positive values and include units for durations.
+
+| Property | Default | Purpose |
+|---|---|---|
+| `bank.idempotency.ttl` | `1h` | Minimum retention after completion |
+| `bank.idempotency.max-entries` | `100000` | Maximum number of running and retained requests combined |
+| `bank.idempotency.cleanup-interval` | `1m` | Delay between cleanup runs |
 
 ### API errors
 
@@ -97,10 +106,10 @@ The [exception handler](src/main/java/com/fastreckless/bank/exception/GlobalExce
 
 | HTTP status | Meaning |
 | --- | --- |
-| 400 | Check the JSON, UUIDs, name, and amount. Transfers require two distinct accounts. |
+| 400 | A missing `Idempotency-Key` returns `MISSING_REQUIRED_HEADER`. A malformed UUID returns `INVALID_PARAMETER`. Also check the JSON, name, and amount. Transfers require two distinct accounts. |
 | 404 | An account ID was not found. |
 | 409 | Check `code` for `DUPLICATE_ACCOUNT_NAME`, `INSUFFICIENT_FUNDS`, `BALANCE_OVERFLOW`, or `IDEMPOTENCY_CONFLICT` (same key, different request). |
-| 503 | All 100,000 idempotency slots are occupied. Retry later with the same key. |
+| 503 | All configured idempotency slots are occupied. Retry later with the same key. |
 
 ## Test and build
 
@@ -110,6 +119,7 @@ Run these commands from the repository root after installing the frontend depend
 ./mvnw test
 npm --prefix frontend test
 ./mvnw package
+npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 

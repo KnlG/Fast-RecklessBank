@@ -3,93 +3,102 @@ package com.fastreckless.bank.idempotency;
 import com.fastreckless.bank.exception.IdempotencyConflictException;
 import com.fastreckless.bank.exception.IdempotencyCapacityException;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
-import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
+
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Service
 public class IdempotencyService {
 
-    private static final long TTL_NANOS =
-            Duration.ofHours(1).toNanos();
+    private final Object lock = new Object();
 
-    private static final int MAX_ENTRIES = 100_000;
+    private final Map<UUID, IdempotencyEntry> inProgress =
+            new HashMap<>();
 
-    private final ConcurrentMap<UUID, IdempotencyEntry> entries =
-            new ConcurrentHashMap<>();
+    private final LinkedHashMap<UUID, IdempotencyEntry> completed =
+            new LinkedHashMap<>();
 
-    private final Semaphore capacity =
-            new Semaphore(MAX_ENTRIES);
+    private final long ttlNanos;
+    private final int maxEntries;
 
-    /**
-     * Runs the operation once while its key is retained. Matching callers
-     * share the original result or exception, even if they arrive before
-     * the operation finishes. Expiry starts at completion.
-     *
-     * @throws IdempotencyConflictException if the key identifies another request
-     * @throws IdempotencyCapacityException if no slot is available for a new key
-     */
+    public IdempotencyService(
+            @Value("${bank.idempotency.ttl}") Duration ttl,
+            @Value("${bank.idempotency.max-entries}") int maxEntries
+    ) {
+        if (!ttl.isPositive()) {
+            throw new IllegalArgumentException("bank.idempotency.ttl must be positive");
+        }
+        if (maxEntries <= 0) {
+            throw new IllegalArgumentException("bank.idempotency.max-entries must be positive");
+        }
+        this.ttlNanos = ttl.toNanos();
+        this.maxEntries = maxEntries;
+    }
+
     public <T> T execute(
             UUID key,
             RequestFingerprint fingerprint,
             Class<T> responseType,
             Supplier<T> operation
     ) {
-        IdempotencyEntry existing = entries.get(key);
+        IdempotencyEntry entry;
+        boolean owner;
 
-        if (existing != null) {
-            return replay(existing, fingerprint, responseType);
-        }
+        synchronized (lock) {
+            entry = inProgress.get(key);
 
-        if (!capacity.tryAcquire()) {
-            // A concurrent caller may have claimed the last slot for this very key.
-            existing = entries.get(key);
-
-            if (existing != null) {
-                return replay(existing, fingerprint, responseType);
+            if (entry == null) {
+                entry = completed.get(key);
             }
 
-            throw new IdempotencyCapacityException();
+            owner = entry == null;
+
+            if (owner) {
+                if (inProgress.size() + completed.size() >= maxEntries) {
+                    if (completed.isEmpty()) {
+                        throw new IdempotencyCapacityException();
+                    }
+
+                    completed.pollFirstEntry();
+                }
+
+                entry = new IdempotencyEntry(fingerprint);
+                inProgress.put(key, entry);
+            }
         }
 
-        IdempotencyEntry candidate =
-                new IdempotencyEntry(fingerprint);
-
-        existing = entries.putIfAbsent(key, candidate);
-
-        if (existing != null) {
-            capacity.release();
-
-            return replay(
-                    existing,
-                    fingerprint,
-                    responseType
-            );
+        if (!owner) {
+            return replay(entry, fingerprint, responseType);
         }
 
         try {
             T result = operation.get();
 
-            candidate.result().complete(result);
+            entry.result().complete(result);
 
             return result;
 
         } catch (RuntimeException | Error exception) {
-
-            candidate.result()
-                    .completeExceptionally(exception);
+            entry.result().completeExceptionally(exception);
 
             throw exception;
 
         } finally {
-            candidate.markCompleted();
+            synchronized (lock) {
+                entry.markCompleted();
+
+                inProgress.remove(key);
+                completed.put(key, entry);
+            }
         }
     }
 
@@ -121,23 +130,20 @@ public class IdempotencyService {
         }
     }
 
-    @Scheduled(fixedDelay = 60_000)
+    @Scheduled(fixedDelayString = "${bank.idempotency.cleanup-interval}")
     public void removeExpiredEntries() {
+        synchronized (lock) {
+            long now = System.nanoTime();
 
-        long now = System.nanoTime();
+            while (!completed.isEmpty()) {
+                var oldest = completed.firstEntry().getValue();
 
-        entries.forEach((key, entry) -> {
-
-            long completedAt = entry.completedAtNanos();
-
-            if (completedAt != 0
-                    && entry.result().isDone()
-                    && now - completedAt >= TTL_NANOS) {
-
-                if (entries.remove(key, entry)) {
-                    capacity.release();
+                if (now - oldest.completedAtNanos() < ttlNanos) {
+                    break;
                 }
+
+                completed.pollFirstEntry();
             }
-        });
+        }
     }
 }

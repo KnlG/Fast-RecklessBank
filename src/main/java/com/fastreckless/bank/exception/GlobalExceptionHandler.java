@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -106,6 +107,18 @@ public class GlobalExceptionHandler {
                         "INVALID_REQUEST_BODY",
                         "Request body is missing or invalid"
                 ));
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<ErrorResponse> handleMissingHeader(
+            MissingRequestHeaderException exception
+    ) {
+        String header = exception.getHeaderName();
+        String message = "Idempotency-Key".equalsIgnoreCase(header)
+                ? "Provide a UUID in the Idempotency-Key header."
+                : "Missing required header: " + header;
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of("MISSING_REQUIRED_HEADER", message));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

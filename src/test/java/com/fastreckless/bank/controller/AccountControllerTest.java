@@ -30,6 +30,18 @@ class AccountControllerTest {
     private AccountService accountService;
 
     @Test
+    void shouldRejectMissingIdempotencyKeyBeforeCreatingAccount() throws Exception {
+        mockMvc.perform(post("/api/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Alice\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MISSING_REQUIRED_HEADER"))
+                .andExpect(jsonPath("$.message").value("Provide a UUID in the Idempotency-Key header."));
+
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
     void shouldCreateAccount() throws Exception {
 
         Account account = new Account("Alice");
