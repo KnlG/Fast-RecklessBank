@@ -72,6 +72,12 @@ public class Account {
         }
     }
 
+    /**
+     * Moves cents between accounts and records the transfer on the sender.
+     * Both locks are acquired in UUID order so opposite transfers cannot
+     * deadlock. Keep this method unsynchronized to avoid locking the sender
+     * before determining which account comes first.
+     */
     public Transfer transferTo(Account target, long amount) {
 
         validateAmount(amount);

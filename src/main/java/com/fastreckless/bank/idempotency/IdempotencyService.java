@@ -28,6 +28,14 @@ public class IdempotencyService {
     private final Semaphore capacity =
             new Semaphore(MAX_ENTRIES);
 
+    /**
+     * Runs the operation once while its key is retained. Matching callers
+     * share the original result or exception, even if they arrive before
+     * the operation finishes. Expiry starts at completion.
+     *
+     * @throws IdempotencyConflictException if the key identifies another request
+     * @throws IdempotencyCapacityException if no slot is available for a new key
+     */
     public <T> T execute(
             UUID key,
             RequestFingerprint fingerprint,
@@ -41,6 +49,7 @@ public class IdempotencyService {
         }
 
         if (!capacity.tryAcquire()) {
+            // A concurrent caller may have claimed the last slot for this very key.
             existing = entries.get(key);
 
             if (existing != null) {

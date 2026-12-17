@@ -4,6 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Overwrites the oldest entry when full and returns immutable snapshots
+ * in reverse insertion order. Callers must synchronize concurrent access.
+ */
 public final class CircularBuffer<T> {
 
     private final Object[] elements;
