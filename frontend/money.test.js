@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cents, money } from "./money.js";
+import { cents, money } from "./money.ts";
 
 test("exact cents and totals", () => {
   assert.equal(cents("0.01"), "1");

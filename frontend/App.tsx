@@ -1,17 +1,18 @@
+import type { Account, Mode, Panel } from "./types";
 import { useState, useEffect } from "react";
 import { Plus, RefreshCw } from "lucide-react";
-import { request } from "./api.js";
-import { CREATE, HISTORY } from "./accounts.js";
-import Actions from "./components/Actions.jsx";
-import AccountList from "./components/AccountList.jsx";
-import AccountDialog from "./components/AccountDialog.jsx";
+import { request } from "./api";
+import { CREATE, HISTORY } from "./accounts";
+import Actions from "./components/Actions";
+import AccountList from "./components/AccountList";
+import AccountDialog from "./components/AccountDialog";
 
 export default function App() {
-  const [accounts, setAccounts] = useState([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
-  const [panel, setPanel] = useState(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const [notice, setNotice] = useState("");
 
   async function refresh() {
@@ -19,7 +20,7 @@ export default function App() {
     setError("");
     try {
       setAccounts(
-        (await request()).sort(
+        (await request<Account[]>()).sort(
           (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
         ),
       );
@@ -43,11 +44,11 @@ export default function App() {
     }
   }, [notice]);
 
-  function open(mode, initial = accounts[0]?.id) {
+  function open(mode: Mode, initial = accounts[0]?.id) {
     setPanel({ mode, initial });
   }
 
-  function done(message) {
+  function done(message: string) {
     setNotice(message);
     setPanel(null);
     setQuery("");

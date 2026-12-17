@@ -1,11 +1,25 @@
+import type { FormEvent } from "react";
+import type { Account, Panel, OpenPanel } from "../types";
 import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
-import { createOperation } from "../api.js";
-import { money, cents } from "../money.js";
-import { CREATE, HISTORY, shortId } from "../accounts.js";
-import TransferHistory from "./TransferHistory.jsx";
+import { ApiError, createOperation } from "../api";
+import { money, cents } from "../money";
+import { CREATE, HISTORY, shortId } from "../accounts";
+import TransferHistory from "./TransferHistory";
 
-function AccountOptions({ accounts, exclude }) {
+interface AccountDialogProps extends Panel {
+  accounts: Account[];
+  close: () => void;
+  done: (message: string) => void;
+  open: OpenPanel;
+}
+
+interface AccountOptionsProps {
+  accounts: Account[];
+  exclude?: string;
+}
+
+function AccountOptions({ accounts, exclude }: AccountOptionsProps) {
   return accounts.map(({ id, name }) =>
     id === exclude ? null : (
       <option key={id} value={id}>
@@ -22,10 +36,10 @@ export default function AccountDialog({
   close,
   done,
   open,
-}) {
-  const dialog = useRef(null);
+}: AccountDialogProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   const [source, setSource] = useState(initial);
-  const pending = useRef(null);
+  const pending = useRef<ReturnType<typeof createOperation> | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const creating = mode === CREATE;
@@ -33,25 +47,27 @@ export default function AccountDialog({
 
   useEffect(() => {
     const node = dialog.current;
+    if (!node) return;
     node.showModal();
     return () => node.close();
   }, []);
 
-  async function submit(e) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (busy) return;
     setError("");
     try {
       if (!pending.current) {
-        const { name, amount, toAccountId } = Object.fromEntries(
-          new FormData(e.currentTarget),
-        );
-        if (creating && !name.trim()) throw Error("Enter an account name.");
+        const form = new FormData(e.currentTarget);
+        const name = String(form.get("name") ?? "").trim();
+        const amount = String(form.get("amount") ?? "").trim();
+        const toAccountId = form.get("toAccountId")?.toString();
+        if (creating && !name) throw Error("Enter an account name.");
         pending.current = createOperation(
           creating ? "" : `/${source}/${mode.toLowerCase()}`,
           creating
-            ? { name: name.trim() }
-            : { amount: cents(amount.trim()), toAccountId },
+            ? { name }
+            : { amount: cents(amount), toAccountId },
         );
       }
       setBusy(true);
@@ -60,12 +76,15 @@ export default function AccountDialog({
       done(creating ? "Account created" : mode + " successful");
     } catch (err) {
       setBusy(false);
-      if (err.rejected) pending.current = null;
+      if (err instanceof ApiError && err.rejected) pending.current = null;
       setError(
         pending.current &&
-          (err instanceof TypeError || err.name === "TimeoutError")
+          (err instanceof TypeError ||
+            (err instanceof Error && err.name === "TimeoutError"))
           ? "Result unknown. Retry here with the same request. Closing this form ends the retry."
-          : err.message,
+          : err instanceof Error
+            ? err.message
+            : "Operation failed.",
       );
     }
   }
@@ -84,7 +103,9 @@ export default function AccountDialog({
           <X />
         </button>
       </div>
-      {mode === HISTORY ? (
+      {!creating && !account ? (
+        <p role="alert">Account unavailable.</p>
+      ) : mode === HISTORY && account ? (
         <TransferHistory accounts={accounts} account={account} open={open} />
       ) : (
         <form onSubmit={submit}>
@@ -111,7 +132,9 @@ export default function AccountDialog({
                     <AccountOptions accounts={accounts} />
                   </select>
                 </label>
-                <small>Available balance · {money(account.balance)}</small>
+                {account && (
+                  <small>Available balance · {money(account.balance)}</small>
+                )}
                 {mode === "Transfer" && (
                   <label>
                     To account

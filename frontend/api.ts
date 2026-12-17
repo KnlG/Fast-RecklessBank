@@ -1,8 +1,15 @@
-export async function request(path = "", options) {
+export class ApiError extends Error {
+  rejected = false;
+}
+
+export async function request<T = unknown>(
+  path = "",
+  options?: RequestInit,
+): Promise<T> {
   const response = await fetch("/api/accounts" + path, options);
   const data = await response.json().catch(() => null);
   if (!response.ok || !data) {
-    const error = new Error(
+    const error = new ApiError(
       Object.values(data?.details || {})[0] ||
         data?.message ||
         "Bank service unavailable. Check the connection.",
@@ -18,7 +25,10 @@ export async function request(path = "", options) {
 }
 
 // Capture the exact request once so an uncertain result can be retried safely.
-export function createOperation(path, body) {
+export function createOperation(
+  path: string,
+  body: { name: string } | { amount: string; toAccountId?: string },
+) {
   const started = Date.now();
   const options = {
     method: "POST",

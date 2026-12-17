@@ -1,4 +1,4 @@
-export function cents(input) {
+export function cents(input: string) {
   if (!/^\d{1,17}(\.\d{1,2})?$/.test(input))
     throw Error("Enter an amount with up to two decimal places.");
   const [whole, fraction = ""] = input.split(".");
@@ -10,7 +10,7 @@ export function cents(input) {
   return String(value);
 }
 
-export function money(value) {
+export function money(value: string | bigint) {
   const amount = BigInt(value);
   return (
     "$" +

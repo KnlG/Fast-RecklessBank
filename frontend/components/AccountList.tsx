@@ -1,11 +1,12 @@
+import type { Account } from "../types";
 import { useState } from "react";
 import { Search, ChevronRight, Landmark, Eye, EyeOff } from "lucide-react";
-import { shortId } from "../accounts.js";
-import { money } from "../money.js";
+import { shortId } from "../accounts";
+import { money } from "../money";
 
 const colors = ["#dbf3e7", "#e6e4ff", "#fce6cd", "#dcecff"];
 
-function initials(name) {
+function initials(name: string) {
   return name
     .trim()
     .split(/\s+/)
@@ -15,6 +16,15 @@ function initials(name) {
     .toUpperCase();
 }
 
+interface AccountListProps {
+  accounts: Account[];
+  loading: boolean;
+  error: string;
+  query: string;
+  setQuery: (query: string) => void;
+  onSelect: (id: string) => void;
+}
+
 export default function AccountList({
   accounts,
   loading,
@@ -22,7 +32,7 @@ export default function AccountList({
   query,
   setQuery,
   onSelect,
-}) {
+}: AccountListProps) {
   const [hidden, setHidden] = useState(false);
   const search = query.trim().toLowerCase();
   const visible = accounts.filter(({ name, id }) =>

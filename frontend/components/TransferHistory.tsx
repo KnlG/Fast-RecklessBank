@@ -1,17 +1,28 @@
+import type { Account, Transfer, OpenPanel } from "../types";
 import { useEffect, useState } from "react";
-import { request } from "../api.js";
-import { money } from "../money.js";
-import { shortId } from "../accounts.js";
-import Actions from "./Actions.jsx";
+import { request } from "../api";
+import { money } from "../money";
+import { shortId } from "../accounts";
+import Actions from "./Actions";
 
-export default function TransferHistory({ accounts, account, open }) {
-  const [items, setItems] = useState(null);
+interface TransferHistoryProps {
+  accounts: Account[];
+  account: Account;
+  open: OpenPanel;
+}
+
+export default function TransferHistory({
+  accounts,
+  account,
+  open,
+}: TransferHistoryProps) {
+  const [items, setItems] = useState<Transfer[] | null>(null);
   const [error, setError] = useState("");
   const source = account.id;
 
   useEffect(() => {
     const controller = new AbortController();
-    request(`/${source}/transfers`, { signal: controller.signal })
+    request<Transfer[]>(`/${source}/transfers`, { signal: controller.signal })
       .then(setItems)
       .catch((err) => {
         if (!controller.signal.aborted) setError(err.message);

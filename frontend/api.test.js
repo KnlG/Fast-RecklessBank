@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createOperation, request } from "./api.js";
+import { createOperation, request } from "./api.ts";
 
 test("retry preserves the URL, UUID and payload after a lost response", async (t) => {
   const send = t.mock.method(globalThis, "fetch", async () =>
