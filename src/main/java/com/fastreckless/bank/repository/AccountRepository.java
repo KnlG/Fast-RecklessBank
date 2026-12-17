@@ -20,6 +20,7 @@ public class AccountRepository {
 
     private final Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
 
+    // Save one account at a time so two requests can't claim the same name.
     public synchronized Account save(Account account) {
         String name = account.getName().strip();
         if (!names.add(name)) {

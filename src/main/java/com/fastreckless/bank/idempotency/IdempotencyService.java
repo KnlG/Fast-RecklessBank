@@ -24,6 +24,7 @@ public class IdempotencyService {
     private final Map<UUID, IdempotencyEntry> inProgress =
             new HashMap<>();
 
+    // Keep the oldest results first so cleanup can stop at the first unexpired result.
     private final LinkedHashMap<UUID, IdempotencyEntry> completed =
             new LinkedHashMap<>();
 
@@ -44,6 +45,14 @@ public class IdempotencyService {
         this.maxEntries = maxEntries;
     }
 
+    /**
+     * Runs the request once and saves the result, including any error.
+     * A matching retry waits if needed and gets the original result.
+     * Once we remove the key, a retry can run the request again.
+     *
+     * @throws IdempotencyConflictException if another request already uses this key
+     * @throws IdempotencyCapacityException if running requests fill every slot
+     */
     public <T> T execute(
             UUID key,
             RequestFingerprint fingerprint,
@@ -76,6 +85,7 @@ public class IdempotencyService {
             }
         }
 
+        // Work outside the lock so requests with other keys can run too.
         if (!owner) {
             return replay(entry, fingerprint, responseType);
         }

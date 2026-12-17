@@ -1,3 +1,4 @@
+// Use BigInt so rounding never drops a cent, even for large amounts.
 export function cents(input: string) {
   if (!/^\d{1,17}(\.\d{1,2})?$/.test(input))
     throw Error("Enter an amount with up to two decimal places.");

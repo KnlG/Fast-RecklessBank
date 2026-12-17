@@ -9,6 +9,10 @@ import java.util.List;
 import java.util.UUID;
 import java.time.Instant;
 
+/**
+ * Stores the balance in cents. Transfers lock both accounts so other
+ * requests can't see money leave one account before it reaches the other.
+ */
 public class Account {
 
     private final UUID id;

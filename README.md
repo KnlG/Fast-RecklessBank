@@ -6,7 +6,7 @@ A local banking demo with a Spring Boot REST API and a React frontend with stric
 
 ## Run locally
 
-Install JDK 21 and Node.js 22.12 or later with npm. The repository includes the Maven wrapper. On Windows, use `mvnw.cmd` in place of `./mvnw`.
+Install JDK 21 and Node.js 22.12 or later with npm. The repository includes the Maven wrapper. In Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`.
 
 Start the API from the repository root.
 
@@ -45,14 +45,24 @@ All paths below are relative to `http://localhost:8080/api/accounts`. Replace `{
 - Every POST requires `Content-Type: application/json` and an `Idempotency-Key` header containing a UUID. Generate a fresh key for each new operation. Reuse that key only when retrying the same request.
 - If you omit the key, the API returns HTTP 400 before processing the operation. The error code is `MISSING_REQUIRED_HEADER` and the message is `Provide a UUID in the Idempotency-Key header.`
 
-### Create an account and list accounts
+### Create and list two accounts
+
+These shell examples use `curl` and `uuidgen`. Save each key so you can retry the corresponding request if needed.
 
 ```sh
 accounts=http://localhost:8080/api/accounts
+alex_key=$(uuidgen)
+sam_key=$(uuidgen)
+
 curl -i "$accounts" \
   -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: 19ab307c-14ca-4e7c-bbad-6556295af7f2' \
+  -H "Idempotency-Key: $alex_key" \
   -d '{"name":"Alex"}'
+
+curl -i "$accounts" \
+  -H 'Content-Type: application/json' \
+  -H "Idempotency-Key: $sam_key" \
+  -d '{"name":"Sam"}'
 
 curl "$accounts"
 ```
@@ -61,7 +71,7 @@ A successful creation returns HTTP 201 with the account's `id`, `name`, and `bal
 
 ### Transfer funds
 
-In the same shell, create a second account and replace both placeholders with the returned IDs. This example uses `uuidgen` to generate a separate key for each operation.
+In the same shell, replace the placeholders with Alex’s ID as the sender and Sam’s ID as the recipient.
 
 ```sh
 sender='<first-account-uuid>'
@@ -88,15 +98,17 @@ With two new accounts, the sender now has `"1000"` cents and the recipient has `
 
 If a connection drops before you receive a response, repeat only the affected request with the **same key, path, and body**. In the UI, retry in the same open form. Closing it discards the key.
 
-Concurrent duplicates wait for the first operation to finish. The server replays its original result, including any failure during execution. For example, if a withdrawal fails for insufficient funds, depositing money and retrying with the old key still returns that failure. Use a new key for a new withdrawal. To see the current balance after a replay, fetch the account again.
+While the server holds the key, concurrent duplicates wait for the first operation to finish. The server replays its original result, including any failure during execution. For example, if a withdrawal fails for insufficient funds, depositing money and retrying with the old key still returns that failure. Use a new key for a new withdrawal. To see the current balance after a replay, fetch the account again.
 
-The UI stops retries one hour after creating the request. The backend removes completed entries during periodic cleanup once they reach the configured retention time. After removal or a backend restart, the operation could run again. Shortening retention below one hour can allow duplicate writes during the UI retry window.
+The UI allows retries for one hour after it creates a request. **A retry can repeat the operation if the backend has lost the key.** Check the account balances and transfer history first if you are unsure whether the operation succeeded.
+
+The backend periodically removes completed requests that have reached their time limit. At capacity, a new key displaces the oldest completed request even if its time limit has not elapsed. Restarting the backend clears all keys.
 
 Configure the backend in [application.properties](src/main/resources/application.properties) and restart it to apply changes. Use positive values and include units for durations.
 
 | Property | Default | Purpose |
 |---|---|---|
-| `bank.idempotency.ttl` | `1h` | Minimum retention after completion |
+| `bank.idempotency.ttl` | `1h` | Age after completion at which periodic cleanup can remove an entry |
 | `bank.idempotency.max-entries` | `100000` | Maximum number of running and retained requests combined |
 | `bank.idempotency.cleanup-interval` | `1m` | Delay between cleanup runs |
 
@@ -106,10 +118,12 @@ The [exception handler](src/main/java/com/fastreckless/bank/exception/GlobalExce
 
 | HTTP status | Meaning |
 | --- | --- |
-| 400 | A missing `Idempotency-Key` returns `MISSING_REQUIRED_HEADER`. A malformed UUID returns `INVALID_PARAMETER`. Also check the JSON, name, and amount. Transfers require two distinct accounts. |
-| 404 | An account ID was not found. |
+| 400 | `MISSING_REQUIRED_HEADER` means the idempotency key is missing. `INVALID_PARAMETER` covers malformed UUIDs in the path or header. |
+| 400 | `INVALID_REQUEST_BODY` covers unreadable JSON or a malformed recipient UUID. For `VALIDATION_ERROR`, check `details` for field errors. |
+| 400 | `INVALID_ARGUMENT` covers transfers to the same account and amounts outside the supported integer range. |
+| 404 | `ACCOUNT_NOT_FOUND` means the account ID does not exist. |
 | 409 | Check `code` for `DUPLICATE_ACCOUNT_NAME`, `INSUFFICIENT_FUNDS`, `BALANCE_OVERFLOW`, or `IDEMPOTENCY_CONFLICT` (same key, different request). |
-| 503 | All configured idempotency slots are occupied. Retry later with the same key. |
+| 503 | `IDEMPOTENCY_CAPACITY_EXCEEDED` means every slot is occupied by an in-progress request and the server cannot accept a new key. Retry later with the same key. |
 
 ## Test and build
 
@@ -123,4 +137,4 @@ npm --prefix frontend run typecheck
 npm --prefix frontend run build
 ```
 
-Maven writes the backend JAR to `target/`. Vite writes the frontend files to `frontend/dist/`.
+`./mvnw package` runs the backend tests and writes the JAR to `target/`. The frontend build runs the type checker and writes the site to `frontend/dist/`. If you serve those files separately, configure the web server to forward `/api/` to the backend. The built files do not include the Vite proxy.

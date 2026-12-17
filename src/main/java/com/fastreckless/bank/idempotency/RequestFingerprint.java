@@ -2,6 +2,10 @@ package com.fastreckless.bank.idempotency;
 
 import java.util.UUID;
 
+/**
+ * The details that must match when retrying a request.
+ * For example, changing "Alex" to "alex" counts as a different request.
+ */
 public record RequestFingerprint(
         OperationType operation,
         UUID accountId,

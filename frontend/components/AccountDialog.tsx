@@ -76,6 +76,8 @@ export default function AccountDialog({
       done(creating ? "Account created" : mode + " successful");
     } catch (err) {
       setBusy(false);
+      // The server may have finished before the timeout.
+      // Reuse the same key on retry to avoid sending money twice.
       if (err instanceof ApiError && err.rejected) pending.current = null;
       setError(
         pending.current &&
