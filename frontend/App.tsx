@@ -31,10 +31,8 @@ export default function App() {
     setError("");
     try {
       const fetchedAccounts = await request<Account[]>();
-      fetchedAccounts.sort((a, b) => {
-        const byName = a.name.localeCompare(b.name);
-        return byName || a.id.localeCompare(b.id);
-      });
+      fetchedAccounts.sort((a, b) =>
+        a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
       setAccounts(fetchedAccounts);
     } catch {
       setError(
