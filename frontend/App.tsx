@@ -15,24 +15,6 @@ export default function App() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [notice, setNotice] = useState("");
 
-  async function refresh() {
-    setLoading(true);
-    setError("");
-    try {
-      setAccounts(
-        (await request<Account[]>()).sort(
-          (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
-        ),
-      );
-    } catch {
-      setError(
-        "Couldn’t refresh accounts. Check the bank service and try again.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
     refresh();
   }, []);
@@ -44,16 +26,35 @@ export default function App() {
     }
   }, [notice]);
 
-  function open(mode: Mode, initial = accounts[0]?.id) {
-    setPanel({ mode, initial });
+  async function refresh() {
+    setLoading(true);
+    setError("");
+    try {
+      const fetchedAccounts = await request<Account[]>();
+      fetchedAccounts.sort((a, b) => {
+        const byName = a.name.localeCompare(b.name);
+        return byName || a.id.localeCompare(b.id);
+      });
+      setAccounts(fetchedAccounts);
+    } catch {
+      setError(
+        "Couldn’t refresh accounts. Check the bank service and try again.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }
 
-  function done(message: string) {
+  const open = (mode: Mode, initial = accounts[0]?.id) => {
+    setPanel({ mode, initial });
+  };
+
+  const done = (message: string) => {
     setNotice(message);
     setPanel(null);
     setQuery("");
     refresh();
-  }
+  };
 
   return (
     <>

@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import type { SubmitEvent } from "react";
 import type { Account, Panel, OpenPanel } from "../types";
 import { useState, useEffect, useRef } from "react";
 import { X } from "lucide-react";
@@ -52,7 +52,7 @@ export default function AccountDialog({
     return () => node.close();
   }, []);
 
-  async function submit(e: FormEvent<HTMLFormElement>) {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (busy) return;
     setError("");
@@ -89,7 +89,7 @@ export default function AccountDialog({
             : "Operation failed.",
       );
     }
-  }
+  };
 
   return (
     <dialog
