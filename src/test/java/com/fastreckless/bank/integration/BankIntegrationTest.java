@@ -283,7 +283,7 @@ class BankIntegrationTest {
         for (int i = 0; i < 50; i++) {
             assertEquals(
                     Long.toString(60L - i),
-                    history.get(i).get("amount").asText()
+                    history.get(i).get("amount").asString()
             );
         }
 
